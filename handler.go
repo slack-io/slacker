@@ -17,3 +17,9 @@ type JobMiddlewareHandler func(JobHandler) JobHandler
 
 // JobHandler represents the job handler function
 type JobHandler func(*JobContext)
+
+// LinkMiddlewareHandler represents the link middleware handler function
+type LinkMiddlewareHandler func(LinkHandler) LinkHandler
+
+// LinkHandler represents the link handler function
+type LinkHandler func(*LinkContext)

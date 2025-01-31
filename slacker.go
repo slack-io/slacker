@@ -60,6 +60,8 @@ type Slacker struct {
 	interactions                  map[slack.InteractionType][]*Interaction
 	jobMiddlewares                []JobMiddlewareHandler
 	jobs                          []*Job
+	linkMiddlewares               []LinkMiddlewareHandler
+	links                         map[string][]*Link
 	onHello                       func(socketmode.Event)
 	onConnected                   func(socketmode.Event)
 	onConnecting                  func(socketmode.Event)
@@ -215,6 +217,20 @@ func (s *Slacker) AddJobMiddleware(middleware JobMiddlewareHandler) {
 	s.jobMiddlewares = append(s.jobMiddlewares, middleware)
 }
 
+// AddLink define a new link and append it to the list of links
+func (s *Slacker) AddLink(definition *LinkDefinition) {
+	if definition.Domain == "" {
+		s.logger.Error("missing `Domain`")
+		return
+	}
+	s.links[definition.Domain] = append(s.links[definition.Domain], newLink(definition))
+}
+
+// AddLinkMiddleware appends a new link middleware to the list of root level link middlewares
+func (s *Slacker) AddLinkMiddleware(middleware LinkMiddlewareHandler) {
+	s.linkMiddlewares = append(s.linkMiddlewares, middleware)
+}
+
 // Listen receives events from Slack and each is handled as needed
 func (s *Slacker) Listen(ctx context.Context) error {
 	s.prependHelpHandle()
@@ -281,25 +297,27 @@ func (s *Slacker) Listen(ctx context.Context) error {
 					// Acknowledge receiving the request
 					s.socketModeClient.Ack(*socketEvent.Request)
 
-					if event.Type != slackevents.CallbackEvent {
-						if s.unsupportedEventHandler != nil {
-							s.unsupportedEventHandler(socketEvent)
-						} else {
-							s.logger.Debug("unsupported event", "event", socketEvent)
+					switch event.Type {
+					case slackevents.CallbackEvent:
+						switch event.InnerEvent.Type {
+						case "message", "app_mention": // message-based events
+							go s.handleMessageEvent(ctx, event.InnerEvent.Data)
+						case "link_shared":
+							go s.handleLinkSharedEvent(ctx, event.InnerEvent.Data)
+						default:
+							if s.unsupportedEventHandler != nil {
+								s.unsupportedEventHandler(socketEvent)
+							} else {
+								s.logger.Debug("unsupported event", "event", socketEvent)
+							}
 						}
-						continue
-					}
-
-					switch event.InnerEvent.Type {
-					case "message", "app_mention": // message-based events
-						go s.handleMessageEvent(ctx, event.InnerEvent.Data)
-
 					default:
 						if s.unsupportedEventHandler != nil {
 							s.unsupportedEventHandler(socketEvent)
 						} else {
 							s.logger.Debug("unsupported event", "event", socketEvent)
 						}
+						continue
 					}
 
 				case socketmode.EventTypeSlashCommand:
@@ -538,6 +556,31 @@ func (s *Slacker) handleMessageEvent(ctx context.Context, event any) {
 	if s.unsupportedCommandHandler != nil {
 		ctx := newCommandContext(ctx, s.logger, s.slackClient, messageEvent, nil, nil)
 		executeCommand(ctx, s.unsupportedCommandHandler, middlewares...)
+	}
+}
+
+func (s *Slacker) handleLinkSharedEvent(ctx context.Context, event any) {
+	linkSharedEvent := newLinkSharedEvent(s.logger, s.slackClient, event)
+	if linkSharedEvent == nil {
+		// event doesn't appear to be a valid message type
+		return
+	}
+
+	middlewares := make([]LinkMiddlewareHandler, 0)
+	middlewares = append(middlewares, s.linkMiddlewares...)
+
+	for _, group := range s.links {
+		for _, link := range group {
+			definition := link.Definition()
+			if definition.Domain != linkSharedEvent.Links[0].Host {
+				continue
+			}
+
+			ctx := newLinkContext(ctx, s.logger, s.slackClient, definition)
+			middlewares = append(middlewares, definition.Middlewares...)
+			executeLink(ctx, definition.Handler, middlewares...)
+			return
+		}
 	}
 }
 

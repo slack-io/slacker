@@ -222,3 +222,62 @@ func (r *JobContext) WithContext(ctx context.Context) *JobContext {
 	r.ctx = ctx
 	return r
 }
+
+// newLinkContext creates a new bot context
+func newLinkContext(ctx context.Context, logger Logger, slackClient *slack.Client, definition *LinkDefinition) *LinkContext {
+	writer := newWriter(ctx, logger, slackClient)
+	response := newWriterResponse(writer)
+	return &LinkContext{
+		ctx:         ctx,
+		definition:  definition,
+		slackClient: slackClient,
+		response:    response,
+		logger:      logger,
+	}
+}
+
+// LinkContext contains information relevant to the executed job
+type LinkContext struct {
+	ctx         context.Context
+	definition  *LinkDefinition
+	slackClient *slack.Client
+	response    *ResponseWriter
+	logger      Logger
+}
+
+// Context returns the context
+func (r *LinkContext) Context() context.Context {
+	return r.ctx
+}
+
+// Definition returns the job definition
+func (r *LinkContext) Definition() *LinkDefinition {
+	return r.definition
+}
+
+// Response returns the response writer
+func (r *LinkContext) Response() *ResponseWriter {
+	return r.response
+}
+
+// SlackClient returns the slack API client
+func (r *LinkContext) SlackClient() *slack.Client {
+	return r.slackClient
+}
+
+// Logger returns the logger
+func (r *LinkContext) Logger() Logger {
+	return r.logger
+}
+
+// WithContext returns a shallow copy of r with its context changed
+// to ctx. The provided ctx must be non-nil.
+func (r *LinkContext) WithContext(ctx context.Context) *LinkContext {
+	if ctx == nil {
+		panic("nil context")
+	}
+	r2 := new(LinkContext)
+	*r2 = *r
+	r.ctx = ctx
+	return r
+}

@@ -37,3 +37,17 @@ func executeJob(ctx *JobContext, handler JobHandler, middlewares ...JobMiddlewar
 		handler(ctx)
 	}
 }
+
+func executeLink(ctx *LinkContext, handler LinkHandler, middlewares ...LinkMiddlewareHandler) func() {
+	if handler == nil {
+		return func() {}
+	}
+
+	for i := len(middlewares) - 1; i >= 0; i-- {
+		handler = middlewares[i](handler)
+	}
+
+	return func() {
+		handler(ctx)
+	}
+}
