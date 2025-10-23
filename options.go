@@ -182,6 +182,14 @@ func SetUnfurlLinks(unfurlLinks bool) PostOption {
 	}
 }
 
+// tsv
+// SetIconURL sets the icon URL option
+func SetIconURL(iconURL string) PostOption {
+	return func(defaults *postOptions) {
+		defaults.IconURL = iconURL
+	}
+}
+
 type postOptions struct {
 	Attachments      []slack.Attachment
 	ThreadTS         string
@@ -189,6 +197,8 @@ type postOptions struct {
 	EphemeralUserID  string
 	ScheduleTime     *time.Time
 	UnfurlLinks      *bool
+	// tsv
+	IconURL string
 }
 
 // newPostOptions builds our PostOptions from zero or more PostOption.
