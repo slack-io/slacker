@@ -84,6 +84,11 @@ func (r *Writer) post(channel string, message string, blocks []slack.Block, opti
 		}
 	}
 
+	// tsv
+	if postOptions.IconURL != "" {
+		opts = append(opts, slack.MsgOptionIconURL(postOptions.IconURL))
+	}
+
 	_, timestamp, err := r.slackClient.PostMessageContext(
 		r.ctx,
 		channel,
