@@ -86,8 +86,11 @@ func (r *CommandContext) WithContext(ctx context.Context) *CommandContext {
 	}
 	r2 := new(CommandContext)
 	*r2 = *r
-	r.ctx = ctx
-	return r
+	r2.ctx = ctx
+	writer := newWriter(ctx, r2.logger, r2.slackClient)
+	replier := newReplier(r2.event.ChannelID, r2.event.UserID, r2.event.InThread(), r2.event.TimeStamp, writer)
+	r2.response = newResponseReplier(writer, replier)
+	return r2
 }
 
 // newInteractionContext creates a new interaction context
@@ -160,8 +163,12 @@ func (r *InteractionContext) WithContext(ctx context.Context) *InteractionContex
 	}
 	r2 := new(InteractionContext)
 	*r2 = *r
-	r.ctx = ctx
-	return r
+	r2.ctx = ctx
+	inThread := isMessageInThread(r2.callback.OriginalMessage.ThreadTimestamp, r2.callback.OriginalMessage.Timestamp)
+	writer := newWriter(ctx, r2.logger, r2.slackClient)
+	replier := newReplier(r2.callback.Channel.ID, r2.callback.User.ID, inThread, r2.callback.MessageTs, writer)
+	r2.response = newResponseReplier(writer, replier)
+	return r2
 }
 
 // newJobContext creates a new bot context
@@ -219,6 +226,8 @@ func (r *JobContext) WithContext(ctx context.Context) *JobContext {
 	}
 	r2 := new(JobContext)
 	*r2 = *r
-	r.ctx = ctx
-	return r
+	r2.ctx = ctx
+	writer := newWriter(ctx, r2.logger, r2.slackClient)
+	r2.response = newWriterResponse(writer)
+	return r2
 }
