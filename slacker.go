@@ -583,6 +583,9 @@ func newSlackOptions(appToken string, options *clientOptions) []slack.Option {
 	if len(options.APIURL) > 0 {
 		slackOptions = append(slackOptions, slack.OptionAPIURL(options.APIURL))
 	}
+	if options.HTTPClient != nil {
+		slackOptions = append(slackOptions, slack.OptionHTTPClient(options.HTTPClient))
+	}
 	return slackOptions
 }
 

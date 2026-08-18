@@ -1,6 +1,7 @@
 package slacker
 
 import (
+	"net/http"
 	"time"
 
 	"github.com/slack-go/slack"
@@ -44,12 +45,23 @@ func WithCronLocation(location *time.Location) ClientOption {
 	}
 }
 
+// WithHTTPClient sets a custom HTTP client for the underlying Slack API
+// client, e.g. to inject request instrumentation, custom timeouts, or a
+// proxying transport. If unset, slack-go/slack's default (&http.Client{})
+// is used, matching existing behaviour.
+func WithHTTPClient(client *http.Client) ClientOption {
+	return func(defaults *clientOptions) {
+		defaults.HTTPClient = client
+	}
+}
+
 type clientOptions struct {
 	APIURL       string
 	Debug        bool
 	BotMode      BotMode
 	Logger       Logger
 	CronLocation *time.Location
+	HTTPClient   *http.Client
 }
 
 func newClientOptions(options ...ClientOption) *clientOptions {
