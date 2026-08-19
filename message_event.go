@@ -1,6 +1,7 @@
 package slacker
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/slack-go/slack"
@@ -61,16 +62,16 @@ func (e *MessageEvent) IsBot() bool {
 }
 
 // newMessageEvent creates a new message event structure
-func newMessageEvent(logger Logger, slackClient *slack.Client, event any) *MessageEvent {
+func newMessageEvent(ctx context.Context, logger Logger, slackClient *slack.Client, event any) *MessageEvent {
 	var messageEvent *MessageEvent
 
 	switch ev := event.(type) {
 	case *slackevents.MessageEvent:
 		messageEvent = &MessageEvent{
 			ChannelID:       ev.Channel,
-			Channel:         getChannel(logger, slackClient, ev.Channel),
+			Channel:         getChannel(ctx, logger, slackClient, ev.Channel),
 			UserID:          ev.User,
-			UserProfile:     getUserProfile(logger, slackClient, ev.User),
+			UserProfile:     getUserProfile(ctx, logger, slackClient, ev.User),
 			Text:            ev.Text,
 			Data:            event,
 			Type:            ev.Type,
@@ -81,9 +82,9 @@ func newMessageEvent(logger Logger, slackClient *slack.Client, event any) *Messa
 	case *slackevents.AppMentionEvent:
 		messageEvent = &MessageEvent{
 			ChannelID:       ev.Channel,
-			Channel:         getChannel(logger, slackClient, ev.Channel),
+			Channel:         getChannel(ctx, logger, slackClient, ev.Channel),
 			UserID:          ev.User,
-			UserProfile:     getUserProfile(logger, slackClient, ev.User),
+			UserProfile:     getUserProfile(ctx, logger, slackClient, ev.User),
 			Text:            ev.Text,
 			Data:            event,
 			Type:            ev.Type,
@@ -94,9 +95,9 @@ func newMessageEvent(logger Logger, slackClient *slack.Client, event any) *Messa
 	case *slack.SlashCommand:
 		messageEvent = &MessageEvent{
 			ChannelID:   ev.ChannelID,
-			Channel:     getChannel(logger, slackClient, ev.ChannelID),
+			Channel:     getChannel(ctx, logger, slackClient, ev.ChannelID),
 			UserID:      ev.UserID,
-			UserProfile: getUserProfile(logger, slackClient, ev.UserID),
+			UserProfile: getUserProfile(ctx, logger, slackClient, ev.UserID),
 			Text:        fmt.Sprintf("%s %s", ev.Command[1:], ev.Text),
 			Data:        event,
 			Type:        socketmode.RequestTypeSlashCommands,
@@ -108,12 +109,12 @@ func newMessageEvent(logger Logger, slackClient *slack.Client, event any) *Messa
 	return messageEvent
 }
 
-func getChannel(logger Logger, slackClient *slack.Client, channelID string) *slack.Channel {
+func getChannel(ctx context.Context, logger Logger, slackClient *slack.Client, channelID string) *slack.Channel {
 	if len(channelID) == 0 {
 		return nil
 	}
 
-	channel, err := slackClient.GetConversationInfo(&slack.GetConversationInfoInput{
+	channel, err := slackClient.GetConversationInfoContext(ctx, &slack.GetConversationInfoInput{
 		ChannelID:         channelID,
 		IncludeLocale:     false,
 		IncludeNumMembers: false})
@@ -124,12 +125,12 @@ func getChannel(logger Logger, slackClient *slack.Client, channelID string) *sla
 	return channel
 }
 
-func getUserProfile(logger Logger, slackClient *slack.Client, userID string) *slack.UserProfile {
+func getUserProfile(ctx context.Context, logger Logger, slackClient *slack.Client, userID string) *slack.UserProfile {
 	if len(userID) == 0 {
 		return nil
 	}
 
-	user, err := slackClient.GetUserInfo(userID)
+	user, err := slackClient.GetUserInfoContext(ctx, userID)
 	if err != nil {
 		logger.Error("unable to get user info", "user_id", userID, "error", err)
 		return nil

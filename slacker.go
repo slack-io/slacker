@@ -45,6 +45,7 @@ func NewClient(botToken, appToken string, clientOptions ...ClientOption) *Slacke
 		sanitizeEventTextHandler: defaultEventTextSanitizer,
 		logger:                   options.Logger,
 		interactions:             make(map[slack.InteractionType][]*Interaction),
+		eventContextFunc:         options.EventContextFunc,
 	}
 	return slacker
 }
@@ -73,6 +74,7 @@ type Slacker struct {
 	botInteractionMode            BotMode
 	sanitizeEventTextHandler      func(string) string
 	logger                        Logger
+	eventContextFunc              EventContextFunc
 }
 
 // GetCommandGroups returns Command Groups
@@ -449,6 +451,12 @@ func (s *Slacker) startCronJobs(ctx context.Context) {
 }
 
 func (s *Slacker) handleInteractionEvent(ctx context.Context, callback *slack.InteractionCallback) {
+	if s.eventContextFunc != nil {
+		var end func()
+		ctx, end = s.eventContextFunc(ctx, callback)
+		defer end()
+	}
+
 	middlewares := make([]InteractionMiddlewareHandler, 0)
 	middlewares = append(middlewares, s.interactionMiddlewares...)
 
@@ -502,14 +510,20 @@ func (s *Slacker) handleInteractionEvent(ctx context.Context, callback *slack.In
 }
 
 func (s *Slacker) handleMessageEvent(ctx context.Context, event any) {
-	messageEvent := newMessageEvent(s.logger, s.slackClient, event)
+	if s.eventContextFunc != nil {
+		var end func()
+		ctx, end = s.eventContextFunc(ctx, event)
+		defer end()
+	}
+
+	messageEvent := newMessageEvent(ctx, s.logger, s.slackClient, event)
 	if messageEvent == nil {
 		// event doesn't appear to be a valid message type
 		return
 	}
 
 	if messageEvent.IsBot() {
-		if s.ignoreBotMessage(messageEvent) {
+		if s.ignoreBotMessage(ctx, messageEvent) {
 			return
 		}
 	}
@@ -541,7 +555,7 @@ func (s *Slacker) handleMessageEvent(ctx context.Context, event any) {
 	}
 }
 
-func (s *Slacker) ignoreBotMessage(messageEvent *MessageEvent) bool {
+func (s *Slacker) ignoreBotMessage(ctx context.Context, messageEvent *MessageEvent) bool {
 	switch s.botInteractionMode {
 	case BotModeIgnoreApp:
 
@@ -552,7 +566,7 @@ func (s *Slacker) ignoreBotMessage(messageEvent *MessageEvent) bool {
 		if messageEvent.BotID == slackBotID {
 			return false
 		}
-		bot, err := s.slackClient.GetBotInfo(slack.GetBotInfoParameters{Bot: messageEvent.BotID})
+		bot, err := s.slackClient.GetBotInfoContext(ctx, slack.GetBotInfoParameters{Bot: messageEvent.BotID})
 		if err != nil {
 			if err.Error() == "missing_scope" {
 				s.logger.Error("unable to determine if bot response is from me -- please add users:read scope to your app")
