@@ -1,6 +1,8 @@
 package slacker
 
 import (
+	"context"
+	"net/http"
 	"time"
 
 	"github.com/slack-go/slack"
@@ -44,12 +46,41 @@ func WithCronLocation(location *time.Location) ClientOption {
 	}
 }
 
+// WithHTTPClient sets a custom HTTP client for the underlying Slack API
+// client, e.g. to inject request instrumentation, custom timeouts, or a
+// proxying transport. If unset, slack-go/slack's default (&http.Client{})
+// is used, matching existing behaviour.
+func WithHTTPClient(client *http.Client) ClientOption {
+	return func(defaults *clientOptions) {
+		defaults.HTTPClient = client
+	}
+}
+
+// EventContextFunc lets a caller derive a per-event context (e.g. one
+// carrying a tracing span) before slacker enriches the raw event with
+// conversations.info/users.info/bots.info lookups. The returned cleanup func
+// must be non-nil (mirroring context.CancelFunc — return func(){} if there's
+// nothing to clean up); it is called via defer once the whole dispatch for
+// this event — enrichment, command/interaction routing, and the matched
+// handler — has returned, so it's safe to end a span there.
+type EventContextFunc func(ctx context.Context, event any) (context.Context, func())
+
+// WithEventContext sets a hook for deriving a per-event context before
+// slacker's own pre-dispatch enrichment (channel/user/bot lookups) runs.
+func WithEventContext(fn EventContextFunc) ClientOption {
+	return func(defaults *clientOptions) {
+		defaults.EventContextFunc = fn
+	}
+}
+
 type clientOptions struct {
-	APIURL       string
-	Debug        bool
-	BotMode      BotMode
-	Logger       Logger
-	CronLocation *time.Location
+	APIURL           string
+	Debug            bool
+	BotMode          BotMode
+	Logger           Logger
+	CronLocation     *time.Location
+	HTTPClient       *http.Client
+	EventContextFunc EventContextFunc
 }
 
 func newClientOptions(options ...ClientOption) *clientOptions {
